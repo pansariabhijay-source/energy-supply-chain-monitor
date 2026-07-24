@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { Activity, Radio, Zap } from "lucide-react";
+import { Radio, Zap } from "lucide-react";
 import ModeToggle from "./ModeToggle";
-import { riskClass, riskLevel } from "../utils";
 import { CORRIDORS, REFINERIES } from "../demoFixtures";
 
 function Clock() {
@@ -33,7 +32,6 @@ export default function TopBar({
   threatScore, corridor, refinery, onCorridorChange, onRefineryChange,
   onInject, onRunLive, loading, mode, onModeChange,
 }) {
-  const level = riskLevel(threatScore ?? 0);
   return (
     <header className="topbar">
       <div className="brand">
@@ -41,14 +39,6 @@ export default function TopBar({
         <div>
           <div className="brand-name">PRAHARI</div>
           <div className="brand-sub">India · Energy Supply-Chain Sentinel</div>
-        </div>
-      </div>
-
-      <div className={`threat-pill ${riskClass(threatScore ?? 0)}`}>
-        <Activity size={15} />
-        <div style={{ display: "flex", flexDirection: "column" }}>
-          <span className="lab">Theatre threat</span>
-          <span className="lvl">{level}</span>
         </div>
       </div>
 
