@@ -29,7 +29,6 @@ Two ways to feed the pipeline a signal:
 from __future__ import annotations
 
 import time
-from datetime import date
 from typing import Optional, TypedDict
 
 from langgraph.graph import END, StateGraph
@@ -67,6 +66,7 @@ class PipelineState(TypedDict, total=False):
     risk_score: float
     risk_level: str
     risk_event_count: int
+    corridor_risks: dict               # {corridor -> {risk, events}}; reused by procurement_node
 
     # --- filled by scenario_node ---
     scenario_result: dict
@@ -100,50 +100,33 @@ def _timed(name):
 
 @_timed("signal")
 def signal_node(state: PipelineState) -> dict:
-    """Corridor risk score — same math as GET /corridors/{c}/risk-score,
-    either against the live DB or against one injected cached event."""
-    injected = state.get("injected_event")
+    """Corridor risk score — same recency/confidence-weighted formula as
+    GET /corridors/{c}/risk-score.
+
+    Live, it computes the risk of EVERY corridor in one SQL aggregate (the
+    same one api/graph.py uses) and stashes it in `corridor_risks`, so
+    procurement_node can overlay chokepoint risk without a second DB
+    round-trip. Injected (offline) mode has no DB: the map holds just the one
+    cached corridor, decay=1 ("today's" signal)."""
     corridor = state["corridor"]
+    injected = state.get("injected_event")
 
     if injected is not None:
-        severity = injected["severity_score"]
-        confidence = injected["confidence"]
-        risk = round((severity / 10.0) * confidence, 3)  # decay = 1, it's "today"
+        risk = round((injected["severity_score"] / 10.0) * injected["confidence"], 3)
         event_count = 1
+        corridor_risks = {corridor: {"risk": risk, "events": event_count}}
     else:
-        conn = state["conn"]
-        window_days = state.get("window_days", 30)
-        half_life = state.get("half_life_days", 7.0)
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT severity_score, confidence, event_date
-                FROM structured_events
-                WHERE corridor_affected = %s
-                  AND event_date >= (CURRENT_DATE - %s * INTERVAL '1 day');
-                """,
-                (corridor, window_days),
-            )
-            rows = cur.fetchall()
-
-        if not rows:
-            risk, event_count = 0.0, 0
-        else:
-            today = date.today()
-            weighted_sum = weight_total = 0.0
-            for sev, conf, edate in rows:
-                days_ago = (today - edate).days if edate else window_days
-                decay = 0.5 ** (max(days_ago, 0) / half_life)
-                w = conf * decay
-                weighted_sum += (sev / 10.0) * w
-                weight_total += w
-            risk = round(weighted_sum / weight_total, 3) if weight_total > 0 else 0.0
-            event_count = len(rows)
+        corridor_risks = kg.corridor_risks(
+            state["conn"], state.get("window_days", 30), state.get("half_life_days", 7.0))
+        entry = corridor_risks.get(corridor)
+        risk = entry["risk"] if entry else 0.0
+        event_count = entry["events"] if entry else 0
 
     return {
         "risk_score": risk,
         "risk_level": risk_level_for(risk),
         "risk_event_count": event_count,
+        "corridor_risks": corridor_risks,
     }
 
 
@@ -157,22 +140,16 @@ def scenario_node(state: PipelineState) -> dict:
 
 @_timed("procurement")
 def procurement_node(state: PipelineState) -> dict:
-    """Ranked alternative suppliers from the existing knowledge graph
-    (api/graph.py), given today's (or the injected) chokepoint risk."""
+    """Ranked alternative suppliers from the knowledge graph (api/graph.py),
+    reusing the corridor-risk map signal_node already computed — no second DB
+    round-trip. Offline, that map holds only the injected corridor, so every
+    other chokepoint keeps its seeded base_risk."""
     refinery = state.get("refinery", "Jamnagar (RIL)")
     max_risk = state.get("max_acceptable_risk", 0.5)
 
     g = kg.get_graph()
-    conn = state.get("conn")
-    if conn is not None:
-        risks = kg.corridor_risks(conn, state.get("window_days", 30), state.get("half_life_days", 7.0))
-    else:
-        # offline: we only know the risk of the one corridor the injected
-        # signal named — every other chokepoint keeps its seeded base_risk.
-        risks = {state["corridor"]: {"risk": state["risk_score"], "events": state.get("risk_event_count", 1)}}
-    kg.overlay_risk(g, risks)
-
-    options = kg.alternatives(g, refinery, max_risk)
+    risk_map = kg.chokepoint_risk(g, state.get("corridor_risks") or {})
+    options = kg.alternatives(g, refinery, risk_map, max_risk)
     return {"procurement_options": options, "refinery": refinery}
 
 

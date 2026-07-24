@@ -81,7 +81,7 @@ class ScenarioAssumptions:
     seed: Optional[int]
 
 
-def _simulate_price_paths(
+def _simulate_peak_prices(
     s0: float,
     jump_size_pct: float,
     days_to_reroute: int,
@@ -89,31 +89,39 @@ def _simulate_price_paths(
     n_paths: int,
     seed: Optional[int],
 ) -> np.ndarray:
-    """Vectorized Euler-Maruyama for a mean-reverting jump-diffusion.
+    """Vectorized Euler-Maruyama for a mean-reverting jump-diffusion, returning
+    only the per-path PEAK price over the horizon.
 
     The jump is applied once, at t=0 (the signal just fired). From there the
     price mean-reverts toward the pre-shock level S0 with a half-life of
     `days_to_reroute` days (the "how long until alternative supply routes
     absorb the shock" knob), with daily noise on top so paths diverge.
 
-    Returns an (n_paths, horizon_days + 1) array of simulated prices.
+    Every downstream figure derives from the per-path peak deviation only (see
+    run_scenario), so we never materialize the full (n_paths, horizon_days + 1)
+    price matrix: we roll the recurrence forward on a single contiguous 1-D
+    buffer and keep a running max. Same arithmetic and same RNG draw as storing
+    every step then taking `.max(axis=1)` — bit-identical result — but a
+    fraction of the memory traffic (the matrix was the simulation's hot spot).
+
+    Returns an (n_paths,) array: the maximum price each path reached.
     """
     rng = np.random.default_rng(seed)
 
     kappa = np.log(2) / max(days_to_reroute, 1)  # reversion speed from half-life
     theta = s0                                    # reverts toward pre-shock price
 
-    paths = np.empty((n_paths, horizon_days + 1))
-    paths[:, 0] = s0 * (1.0 + jump_size_pct)
+    prev = np.full(n_paths, s0 * (1.0 + jump_size_pct))  # t=0: the jump itself
+    peak = prev.copy()
 
     z = rng.standard_normal((n_paths, horizon_days))
-    for t in range(1, horizon_days + 1):
-        prev = paths[:, t - 1]
+    for t in range(horizon_days):
         drift = kappa * (theta - prev)
-        diffusion = DAILY_VOL * prev * z[:, t - 1]
-        paths[:, t] = np.maximum(prev + drift + diffusion, 0.01)  # price floor, no negative crude
+        diffusion = DAILY_VOL * prev * z[:, t]
+        prev = np.maximum(prev + drift + diffusion, 0.01)  # price floor, no negative crude
+        np.maximum(peak, prev, out=peak)
 
-    return paths
+    return peak
 
 
 def run_scenario(
@@ -147,7 +155,7 @@ def run_scenario(
     if jump_size_pct is None:
         jump_size_pct = MAX_JUMP_PCT * max(0.0, min(risk_score, 1.0))
 
-    paths = _simulate_price_paths(
+    peak_price = _simulate_peak_prices(
         s0=brent_usd,
         jump_size_pct=jump_size_pct,
         days_to_reroute=days_to_reroute,
@@ -159,7 +167,6 @@ def run_scenario(
     # Peak deviation from baseline over the horizon, per path — "how bad
     # could it get during the disruption window" rather than just the
     # end-of-horizon price (which would understate risk once paths revert).
-    peak_price = paths.max(axis=1)
     shock_pct = peak_price / brent_usd - 1.0
 
     median_shock_pct = float(np.median(shock_pct))

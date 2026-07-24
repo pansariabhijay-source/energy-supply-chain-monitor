@@ -616,9 +616,12 @@ from api import graph as kg  # noqa: E402  (import placed with its endpoints)
 
 
 def _live_graph(conn, window_days: int, half_life_days: float):
+    """Shared read-only graph plus a per-request {chokepoint -> {risk, events}}
+    map — the graph itself is never mutated, so concurrent requests can't stomp
+    each other's risk overlay (see api/graph.py)."""
     g = kg.get_graph()
-    kg.overlay_risk(g, kg.corridor_risks(conn, window_days, half_life_days))
-    return g
+    risk = kg.chokepoint_risk(g, kg.corridor_risks(conn, window_days, half_life_days))
+    return g, risk
 
 
 @app.get("/graph")
@@ -629,8 +632,8 @@ def full_graph(
 ):
     """The whole supply-chain graph with live chokepoint risk — nodes carry
     lat/lon so the frontend can draw this straight onto the Leaflet map."""
-    g = _live_graph(conn, window_days, half_life_days)
-    return kg.as_dict(g)
+    g, risk = _live_graph(conn, window_days, half_life_days)
+    return kg.as_dict(g, risk)
 
 
 @app.get("/graph/routes")
@@ -643,8 +646,8 @@ def graph_routes(
 ):
     """Every way this supplier's crude can reach this refinery, with ETA and
     per-chokepoint risk, fastest first."""
-    g = _live_graph(conn, window_days, half_life_days)
-    result = kg.routes(g, supplier, refinery)
+    g, risk = _live_graph(conn, window_days, half_life_days)
+    result = kg.routes(g, supplier, refinery, risk)
     if result is None:
         raise HTTPException(status_code=404, detail="unknown supplier or refinery id — see /graph for valid ids")
     return {"supplier": supplier, "refinery": refinery, "routes": result}
@@ -662,17 +665,15 @@ def graph_alternatives(
     given TODAY'S chokepoint risk — fastest acceptably-safe route per
     supplier, with grade fit and import share, viable options first. This is
     what the Procurement agent reasons over and what the reroute map draws."""
-    g = _live_graph(conn, window_days, half_life_days)
+    g, risk = _live_graph(conn, window_days, half_life_days)
     if refinery not in g:
         raise HTTPException(status_code=404, detail="unknown refinery id — see /graph for valid ids")
     return {
         "refinery": refinery,
         "max_risk": max_risk,
-        "chokepoint_risk": {n: d.get("risk", 0.0) for n, d in g.nodes(data=True)
-                            if d.get("type") == "chokepoint"},
-        "chokepoint_evidence": {n: d.get("risk_events", 0) for n, d in g.nodes(data=True)
-                                if d.get("type") == "chokepoint"},
-        "options": kg.alternatives(g, refinery, max_risk),
+        "chokepoint_risk": {n: v["risk"] for n, v in risk.items()},
+        "chokepoint_evidence": {n: v["events"] for n, v in risk.items()},
+        "options": kg.alternatives(g, refinery, risk, max_risk),
     }
 
 

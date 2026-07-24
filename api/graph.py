@@ -4,14 +4,23 @@ Structure (static, from graph_seed.json — real ports/pipelines/chokepoints):
 
     supplier -> export_port -> chokepoint(s) -> import_port -> refinery
 
-Risk (live, from Postgres at query time): each chokepoint node maps to a
-corridor in structured_events via its `risk_corridor` attribute and gets the
-same confidence- and recency-weighted risk score the /corridors/{c}/risk-score
+Risk (live, from Postgres at query time): each chokepoint maps to a corridor
+in structured_events via its `risk_corridor` attribute and gets the same
+confidence- and recency-weighted risk score the /corridors/{c}/risk-score
 endpoint computes — so the graph's danger levels move with the news.
 
-The graph is READ-ONLY and DERIVED: rebuilt from the seed on first use,
-risk re-overlaid per request. It is never written to and never synced —
-Postgres stays the single source of truth.
+The structural graph is READ-ONLY and shared process-wide: it is built once
+and NEVER mutated. Live risk is NOT written onto it; instead `chokepoint_risk`
+returns a small per-request {chokepoint -> {risk, events}} map that the route
+functions apply functionally. That keeps concurrent requests (the API serves
+a pool of them) from stomping each other's risk overlay on a shared object,
+and keeps Postgres the single source of truth.
+
+Route enumeration is the expensive part (`nx.all_simple_paths`), and the
+topology never changes — only the risk on each chokepoint does. So the paths
+between any two nodes, their ETA, and which chokepoints they cross are
+computed once and cached; each request only re-applies risk to those cached
+paths. See `_static_paths`.
 
 Why this exists: "which suppliers can still reach which refinery, avoiding
 the risky chokepoints, and how long does each option take" is a path query.
@@ -40,9 +49,17 @@ GROUP BY corridor_affected;
 
 _G = None
 
+# (from_id, to_id) -> list[{"path", "eta_days", "chokepoints": [id, ...]}] | None
+# Static route structure between a node pair, sorted by ETA. Risk is NOT stored
+# here (it changes per request); only the fixed topology + travel time is.
+# None means "no path / unknown ids", cached so we don't re-run the search.
+_STATIC_PATHS: dict = {}
+_MISSING = object()
+
 
 def get_graph():
-    """Build once per process; node risk attributes are refreshed per request."""
+    """The shared, read-only structural graph. Built once; never mutated —
+    live risk travels separately (see `chokepoint_risk`)."""
     global _G
     if _G is None:
         with open(SEED_PATH) as f:
@@ -65,49 +82,77 @@ def corridor_risks(conn, window_days=30, half_life_days=7.0):
                 for row in cur.fetchall() if row[1] is not None}
 
 
-def overlay_risk(g, risks):
-    """Write the live corridor risk (and how many events back it) onto each
-    chokepoint node. risk_events lets consumers judge evidence strength —
-    a 0.9 from 3 events is not the same as a 0.9 from 300."""
-    for _, data in g.nodes(data=True):
-        if data.get("type") == "chokepoint":
-            corridor = data.get("risk_corridor")
-            entry = risks.get(corridor) if corridor else None
-            data["risk"] = entry["risk"] if entry else data.get("base_risk", 0.0)
-            data["risk_events"] = entry["events"] if entry else 0
+def chokepoint_risk(g, risks):
+    """Resolve live corridor risk down to each chokepoint: returns
+    {chokepoint_id -> {'risk': 0-1, 'events': n}} without touching the shared
+    graph. `risk_events` lets consumers judge evidence strength — a 0.9 from
+    3 events is not the same as a 0.9 from 300. A chokepoint whose corridor
+    has no events falls back to its seeded `base_risk` with 0 events.
+    """
+    out = {}
+    for node, data in g.nodes(data=True):
+        if data.get("type") != "chokepoint":
+            continue
+        corridor = data.get("risk_corridor")
+        entry = risks.get(corridor) if corridor else None
+        out[node] = {
+            "risk": entry["risk"] if entry else data.get("base_risk", 0.0),
+            "events": entry["events"] if entry else 0,
+        }
+    return out
 
 
-def path_metrics(g, path):
-    """ETA + risk breakdown for one route. Path risk is the probability at
-    least one chokepoint on the way disrupts: 1 - prod(1 - risk_i)."""
-    eta = sum(g[u][v].get("days", 0) for u, v in zip(path, path[1:]))
-    chokepoints = [{"id": n, "risk": round(g.nodes[n].get("risk", 0.0), 3)}
-                   for n in path if g.nodes[n].get("type") == "chokepoint"]
+def _static_paths(g, source, target, max_hops=7):
+    """All simple paths source->target with their fixed ETA and the chokepoints
+    they cross, sorted fastest-first. Computed once per node pair and cached —
+    the topology never changes, so only risk (applied later) is per-request."""
+    key = (source, target)
+    cached = _STATIC_PATHS.get(key, _MISSING)
+    if cached is _MISSING:
+        if source not in g or target not in g:
+            cached = None
+        else:
+            found = []
+            for path in nx.all_simple_paths(g, source, target, cutoff=max_hops):
+                eta = sum(g[u][v].get("days", 0) for u, v in zip(path, path[1:]))
+                chokepoints = [n for n in path if g.nodes[n].get("type") == "chokepoint"]
+                found.append({"path": path, "eta_days": round(eta, 1), "chokepoints": chokepoints})
+            found.sort(key=lambda r: r["eta_days"])
+            cached = found
+        _STATIC_PATHS[key] = cached
+    return cached
+
+
+def _route_metrics(static, risk):
+    """Attach live risk to one cached static path. Path risk is the probability
+    at least one chokepoint on the way disrupts: 1 - prod(1 - risk_i)."""
+    chokepoints = [{"id": n, "risk": round(risk.get(n, {}).get("risk", 0.0), 3)}
+                   for n in static["chokepoints"]]
     survive = 1.0
     for c in chokepoints:
         survive *= (1.0 - c["risk"])
     return {
-        "path": path,
-        "eta_days": round(eta, 1),
+        "path": static["path"],
+        "eta_days": static["eta_days"],
         "chokepoints": chokepoints,
         "path_risk": round(1.0 - survive, 3),
     }
 
 
-def routes(g, supplier, refinery, max_hops=7):
-    """Every distinct way supplier's crude can reach the refinery, with
-    metrics, fastest first."""
-    if supplier not in g or refinery not in g:
+def routes(g, supplier, refinery, risk, max_hops=7):
+    """Every distinct way supplier's crude can reach the refinery, with live
+    risk applied, fastest first. `risk` is a chokepoint_risk() map."""
+    static = _static_paths(g, supplier, refinery, max_hops)
+    if static is None:
         return None
-    found = [path_metrics(g, p)
-             for p in nx.all_simple_paths(g, supplier, refinery, cutoff=max_hops)]
-    return sorted(found, key=lambda r: r["eta_days"])
+    return [_route_metrics(s, risk) for s in static]  # already ETA-sorted
 
 
-def alternatives(g, refinery, max_risk=0.5):
+def alternatives(g, refinery, risk, max_risk=0.5):
     """The Procurement agent's core question: for each supplier, what is the
     fastest route and the fastest ACCEPTABLY-SAFE route (every chokepoint
     below max_risk) to this refinery — plus grade fit and import share.
+    `risk` is a chokepoint_risk() map.
 
     Ranked: viable suppliers first (safe route exists + grade fits), then by
     the safe route's ETA. All inputs to the ranking are returned so an agent
@@ -118,7 +163,7 @@ def alternatives(g, refinery, max_risk=0.5):
 
     results = []
     for s in suppliers:
-        all_routes = routes(g, s, refinery) or []
+        all_routes = routes(g, s, refinery, risk) or []
         if not all_routes:
             continue
         safe = [r for r in all_routes
@@ -144,10 +189,19 @@ def alternatives(g, refinery, max_risk=0.5):
     return results
 
 
-def as_dict(g):
-    """Whole graph as JSON-friendly nodes+edges (with live risk already
-    overlaid) — what the Leaflet map renders directly."""
+def as_dict(g, risk):
+    """Whole graph as JSON-friendly nodes+edges, with live chokepoint risk
+    (from a chokepoint_risk() map) injected into the output only — the shared
+    graph itself is never written to. This is what the Leaflet map renders."""
+    def node_out(node, data):
+        out = {"id": node, **data}
+        if data.get("type") == "chokepoint":
+            entry = risk.get(node) or {}
+            out["risk"] = entry.get("risk", data.get("base_risk", 0.0))
+            out["risk_events"] = entry.get("events", 0)
+        return out
+
     return {
-        "nodes": [{"id": n, **d} for n, d in g.nodes(data=True)],
+        "nodes": [node_out(n, d) for n, d in g.nodes(data=True)],
         "edges": [{"from": u, "to": v, **d} for u, v, d in g.edges(data=True)],
     }
