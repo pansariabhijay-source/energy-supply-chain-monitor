@@ -101,7 +101,3 @@ pytest tests/ -q
 ## Tech stack
 
 Python + FastAPI, Postgres on Neon, numpy (Monte Carlo), networkx (knowledge graph), LangGraph (agent chain), React + Vite + Leaflet (dashboard), GitHub Actions (CI + scheduled refresh). A language model reads the news; nothing else depends on it. Everything runs on free tiers.
-
-## Team
-
-Team **f20230436** — Ansh Sharma (lead), Harsh Vardhan, Aditya Nitin Jagtap, Abhijay Pansari.
