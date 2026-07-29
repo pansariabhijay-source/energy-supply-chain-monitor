@@ -18,8 +18,8 @@ export default function ScenarioCard({ scenario }) {
   if (!scenario) {
     return (
       <section className="card">
-        <div className="card-head"><div className="title"><Sigma size={15} /><span className="eyebrow">Scenario · Monte Carlo</span></div></div>
-        <div className="empty"><Sigma size={26} /><div className="t">No simulation yet</div><div className="s">Inject a signal to run 10,000 paths</div></div>
+        <div className="card-head"><div className="title"><Sigma size={15} /><span className="eyebrow">Oil price forecast</span></div></div>
+        <div className="empty"><Sigma size={26} /><div className="t">Price forecast shows up here</div><div className="s">Press “Check risk now” to see how oil prices could move</div></div>
       </section>
     );
   }
@@ -31,8 +31,8 @@ export default function ScenarioCard({ scenario }) {
   return (
     <section className="card">
       <div className="card-head">
-        <div className="title"><Sigma size={15} /><span className="eyebrow">Scenario · Monte Carlo</span></div>
-        <span className="chip mono">{assumptions.n_paths.toLocaleString()} paths · {fmt(elapsed_ms, 0)}ms</span>
+        <div className="title"><Sigma size={15} /><span className="eyebrow">Oil price forecast</span></div>
+        <span className="chip mono" title="Simulated 10,000 possible futures">{assumptions.n_paths.toLocaleString()} paths · {fmt(elapsed_ms, 0)}ms</span>
       </div>
 
       <div className="metrics" style={{ marginBottom: 10 }}>
@@ -45,15 +45,15 @@ export default function ScenarioCard({ scenario }) {
           <AreaChart data={data} margin={{ top: 4, right: 6, left: -22, bottom: -6 }}>
             <defs>
               <linearGradient id="coverGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#45c4b0" stopOpacity={0.42} />
-                <stop offset="100%" stopColor="#45c4b0" stopOpacity={0.02} />
+                <stop offset="0%" stopColor="#22e6a0" stopOpacity={0.45} />
+                <stop offset="100%" stopColor="#22e6a0" stopOpacity={0.02} />
               </linearGradient>
             </defs>
-            <XAxis dataKey="pct" tick={{ fontSize: 9, fill: "#5e6b78", fontFamily: "var(--font-mono)" }} tickLine={false} axisLine={false} unit="" />
-            <YAxis tick={{ fontSize: 9, fill: "#5e6b78", fontFamily: "var(--font-mono)" }} width={30} tickLine={false} axisLine={false} />
-            <Tooltip content={<TipBox />} cursor={{ stroke: "#2c3846" }} />
-            <ReferenceLine y={threshold} stroke="#f04452" strokeDasharray="4 4" strokeWidth={1.2} />
-            <Area type="monotone" dataKey="days" stroke="#45c4b0" fill="url(#coverGrad)" strokeWidth={2} isAnimationActive animationDuration={800} />
+            <XAxis dataKey="pct" tick={{ fontSize: 9, fill: "#587c95", fontFamily: "var(--font-mono)" }} tickLine={false} axisLine={false} unit="" />
+            <YAxis tick={{ fontSize: 9, fill: "#587c95", fontFamily: "var(--font-mono)" }} width={30} tickLine={false} axisLine={false} />
+            <Tooltip content={<TipBox />} cursor={{ stroke: "#2ff0ff", strokeOpacity: 0.4 }} />
+            <ReferenceLine y={threshold} stroke="#ff3b52" strokeDasharray="4 4" strokeWidth={1.2} />
+            <Area type="monotone" dataKey="days" stroke="#22e6a0" fill="url(#coverGrad)" strokeWidth={2} isAnimationActive animationDuration={800} />
           </AreaChart>
         </ResponsiveContainer>
       </div>

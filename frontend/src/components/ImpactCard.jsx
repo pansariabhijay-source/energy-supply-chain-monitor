@@ -9,8 +9,8 @@ export default function ImpactCard({ scenario }) {
   if (!scenario) {
     return (
       <section className="card">
-        <div className="card-head"><div className="title"><IndianRupee size={15} /><span className="eyebrow">Business impact</span></div></div>
-        <div className="empty"><IndianRupee size={26} /><div className="t">No impact yet</div><div className="s">Runs when a signal fires</div></div>
+        <div className="card-head"><div className="title"><IndianRupee size={15} /><span className="eyebrow">What it costs you</span></div></div>
+        <div className="empty"><IndianRupee size={26} /><div className="t">Cost impact shows up here</div><div className="s">We’ll show the extra ₹/day once you check a route</div></div>
       </section>
     );
   }
@@ -20,14 +20,14 @@ export default function ImpactCard({ scenario }) {
   const after = results.median_reserve_cover_days;
   const threshold = assumptions.reserve_threshold_days;
   const maxDays = Math.max(before, 12);
-  const fillColor = after < threshold ? "#f04452" : after < before ? "#f2913d" : "#3fb27f";
+  const fillColor = after < threshold ? "#ff3b52" : after < before ? "#ff8a3d" : "#22e6a0";
   const pBreach = results.prob_reserve_cover_below_threshold;
 
   return (
     <section className="card">
       <div className="card-head">
-        <div className="title"><IndianRupee size={15} /><span className="eyebrow">Business impact</span></div>
-        <span className="chip crit mono">P(cover&lt;{threshold}d) {fmt(pBreach * 100, 0)}%</span>
+        <div className="title"><IndianRupee size={15} /><span className="eyebrow">What it costs you</span></div>
+        <span className="chip crit mono" title={`Chance national oil reserves drop below ${threshold} days of cover`}>{fmt(pBreach * 100, 0)}% chance reserves run low</span>
       </div>
 
       <div className="impact-hero">

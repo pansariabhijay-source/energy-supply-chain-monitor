@@ -13,8 +13,8 @@ export default function ChokepointBoard({ graph }) {
   return (
     <section className="card board">
       <div className="card-head">
-        <div className="title"><Waves size={15} /><span className="eyebrow">Chokepoint watch</span></div>
-        <span className="eyebrow">{chokepoints.length} tracked</span>
+        <div className="title"><Waves size={15} /><span className="eyebrow" title="Narrow sea passages every oil ship must pass through">Sea danger spots</span></div>
+        <span className="eyebrow">{chokepoints.length} watched</span>
       </div>
       <div className="board-list">
         {chokepoints.map((c, i) => {

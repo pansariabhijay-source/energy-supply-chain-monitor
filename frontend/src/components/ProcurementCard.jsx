@@ -7,8 +7,8 @@ export default function ProcurementCard({ options, refinery }) {
   if (!options || options.length === 0) {
     return (
       <section className="card">
-        <div className="card-head"><div className="title"><Ship size={15} /><span className="eyebrow">Procurement · ranked sources</span></div></div>
-        <div className="empty"><Ship size={26} /><div className="t">No recommendation yet</div><div className="s">The reroute shortlist appears after a run</div></div>
+        <div className="card-head"><div className="title"><Ship size={15} /><span className="eyebrow">Safer backup routes</span></div></div>
+        <div className="empty"><Ship size={26} /><div className="t">Backup routes show up here</div><div className="s">Press “Check risk now” to see safer options ranked</div></div>
       </section>
     );
   }
@@ -19,7 +19,7 @@ export default function ProcurementCard({ options, refinery }) {
   return (
     <section className="card">
       <div className="card-head">
-        <div className="title"><Ship size={15} /><span className="eyebrow">Procurement · ranked sources</span></div>
+        <div className="title"><Ship size={15} /><span className="eyebrow">Safer backup routes</span></div>
         <span className="eyebrow">→ {refinery}</span>
       </div>
 

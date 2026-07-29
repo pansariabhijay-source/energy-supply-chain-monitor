@@ -9,8 +9,8 @@ export default function AssumptionPanel({ params, onChange, disabled }) {
   return (
     <section className="card">
       <div className="card-head">
-        <div className="title"><SlidersHorizontal size={15} /><span className="eyebrow">Assumptions</span></div>
-        <span className="eyebrow">editable · live</span>
+        <div className="title"><SlidersHorizontal size={15} /><span className="eyebrow">Advanced settings</span></div>
+        <span className="eyebrow" title="Optional — the defaults are sensible">optional</span>
       </div>
 
       <div className="knobs">
@@ -20,7 +20,7 @@ export default function AssumptionPanel({ params, onChange, disabled }) {
               <input type="checkbox" checked={params.jumpOverrideEnabled}
                 onChange={(e) => set({ jumpOverrideEnabled: e.target.checked })} disabled={disabled} />
               <span className="track" />
-              <span className="kk">Override jump size</span>
+              <span className="kk" title="Set how big the oil price spike is, instead of letting the model pick">Set the price-spike size</span>
             </label>
             <span className="kv">{params.jumpOverrideEnabled ? `${Math.round(params.jumpOverridePct * 100)}%` : "auto"}</span>
           </div>
@@ -31,13 +31,13 @@ export default function AssumptionPanel({ params, onChange, disabled }) {
         </div>
 
         <div className="knob">
-          <div className="knob-head"><span className="kk">Price → economy elasticity</span><span className="kv">{params.elasticity.toFixed(1)}</span></div>
+          <div className="knob-head"><span className="kk" title="How hard an oil price rise hits the wider economy">Price impact on economy</span><span className="kv">{params.elasticity.toFixed(1)}</span></div>
           <input type="range" className="slider" min="0.5" max="3" step="0.1"
             value={params.elasticity} onChange={(e) => set({ elasticity: parseFloat(e.target.value) })} disabled={disabled} />
         </div>
 
         <div className="knob">
-          <div className="knob-head"><span className="kk">Days to reroute</span><span className="kv">{params.daysToReroute}d</span></div>
+          <div className="knob-head"><span className="kk" title="How long it takes to switch ships to a safer route">Days to switch routes</span><span className="kv">{params.daysToReroute}d</span></div>
           <input type="range" className="slider" min="3" max="45" step="1"
             value={params.daysToReroute} onChange={(e) => set({ daysToReroute: parseInt(e.target.value, 10) })} disabled={disabled} />
         </div>

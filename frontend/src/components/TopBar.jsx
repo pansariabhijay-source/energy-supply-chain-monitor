@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Radio, Zap } from "lucide-react";
+import { Radio, Zap, HelpCircle } from "lucide-react";
 import ModeToggle from "./ModeToggle";
 import { CORRIDORS, REFINERIES } from "../demoFixtures";
 
@@ -30,7 +30,7 @@ function SentinelMark() {
 
 export default function TopBar({
   threatScore, corridor, refinery, onCorridorChange, onRefineryChange,
-  onInject, onRunLive, loading, mode, onModeChange,
+  onInject, onRunLive, loading, mode, onModeChange, onHelp,
 }) {
   return (
     <header className="topbar">
@@ -38,7 +38,7 @@ export default function TopBar({
         <span className="brand-mark"><SentinelMark /></span>
         <div>
           <div className="brand-name">PRAHARI</div>
-          <div className="brand-sub">India · Energy Supply-Chain Sentinel</div>
+          <div className="brand-sub">Is your oil shipping route safe?</div>
         </div>
       </div>
 
@@ -55,21 +55,30 @@ export default function TopBar({
       </div>
 
       <div className="topbar-actions">
-        <label className="select-wrap">
-          <select className="select" value={corridor} onChange={(e) => onCorridorChange(e.target.value)} aria-label="Corridor">
+        <label className="select-wrap" title="Which sea route the oil ships travel through">
+          <span className="select-tag">Shipping route</span>
+          <select className="select" value={corridor} onChange={(e) => onCorridorChange(e.target.value)} aria-label="Shipping route">
             {CORRIDORS.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
-        <label className="select-wrap">
-          <select className="select" value={refinery} onChange={(e) => onRefineryChange(e.target.value)} aria-label="Refinery">
+        <label className="select-wrap" title="Where the oil is headed to be processed">
+          <span className="select-tag">Destination</span>
+          <select className="select" value={refinery} onChange={(e) => onRefineryChange(e.target.value)} aria-label="Destination refinery">
             {REFINERIES.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
         </label>
-        <button className="btn ghost" onClick={onRunLive} disabled={loading}>
-          <Radio size={15} /> Run live
+
+        <button className="btn primary" onClick={onRunLive} disabled={loading}
+          title="Check this route right now using live ship, conflict and price data">
+          <Radio size={15} /> {loading ? "Checking…" : "Check risk now"}
         </button>
-        <button className="btn primary" onClick={onInject} disabled={loading}>
-          <Zap size={15} /> {loading ? "Running…" : "Inject signal"}
+        <button className="btn ghost" onClick={onInject} disabled={loading}
+          title="See what would happen in a sudden crisis on this route (demo — no live data needed)">
+          <Zap size={15} /> Try a what-if
+        </button>
+
+        <button className="btn icon-btn" onClick={onHelp} title="How does this work?" aria-label="Help">
+          <HelpCircle size={16} />
         </button>
       </div>
     </header>

@@ -10,7 +10,9 @@ import PipelineRail from "./components/PipelineRail";
 import ScenarioCard from "./components/ScenarioCard";
 import ImpactCard from "./components/ImpactCard";
 import ProcurementCard from "./components/ProcurementCard";
+import DecisionBanner from "./components/DecisionBanner";
 import ReactiveOverlay from "./components/ReactiveOverlay";
+import HelpGuide from "./components/HelpGuide";
 import { getGraph, getVessels, runPipeline } from "./api";
 import { CACHED_DEMO_EVENT } from "./demoFixtures";
 
@@ -32,6 +34,13 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [mode, setMode] = useState("anticipatory");   // "anticipatory" | "reactive"
+  const [showGuide, setShowGuide] = useState(() => {
+    try { return !localStorage.getItem("prahari_seen_guide"); } catch { return true; }
+  });
+  const closeGuide = () => {
+    setShowGuide(false);
+    try { localStorage.setItem("prahari_seen_guide", "1"); } catch { /* ignore */ }
+  };
   const lastModeRef = useRef(null);       // "injected" | "live"
   const debounceRef = useRef();
 
@@ -51,7 +60,11 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      const payload = { corridor, refinery, scenario: buildScenario(a) };
+      // narrate:true asks for the grounded LLM analyst brief. It's safe to
+      // always request — with no OPENROUTER_API_KEY it returns the deterministic
+      // template instantly, and the brief runs after total_ms is measured, so
+      // the pipeline's own latency figure is untouched (see agents/narrator.py).
+      const payload = { corridor, refinery, scenario: buildScenario(a), narrate: true };
       if (mode === "injected") payload.injected_event = { ...CACHED_DEMO_EVENT, corridor };
       const out = await runPipeline(payload);
       setResult(out);
@@ -102,6 +115,7 @@ export default function App() {
         loading={loading}
         mode={mode}
         onModeChange={setMode}
+        onHelp={() => setShowGuide(true)}
       />
 
       <div className="stage">
@@ -117,11 +131,15 @@ export default function App() {
 
       <PipelineRail durations={result?.durations_ms} totalMs={result?.total_ms} runId={runId} />
 
+      <DecisionBanner result={result} />
+
       <div className="analysis">
         <ScenarioCard scenario={result?.scenario_result} />
         <ImpactCard scenario={result?.scenario_result} />
         <ProcurementCard options={result?.procurement_options} refinery={refinery} />
       </div>
+
+      <HelpGuide open={showGuide} onClose={closeGuide} />
 
       <AnimatePresence>
         {mode === "reactive" && (

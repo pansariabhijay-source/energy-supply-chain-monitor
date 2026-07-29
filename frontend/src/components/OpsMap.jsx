@@ -75,14 +75,14 @@ export default function OpsMap({ graph, vessels, result }) {
           if (!a?.lat || !b?.lat) return null;
           return (
             <Polyline key={`e-${i}`} positions={[[a.lat, a.lon], [b.lat, b.lon]]}
-              pathOptions={{ color: "#3a4756", weight: 1, opacity: 0.4 }} />
+              pathOptions={{ color: "#2ff0ff", weight: 1, opacity: 0.28 }} />
           );
         })}
 
         {/* active reroute */}
         {reroutePts.length >= 2 && (
           <Polyline positions={reroutePts}
-            pathOptions={{ color: "#45c4b0", weight: 3, opacity: 0.95, className: "reroute-flow" }} />
+            pathOptions={{ color: "#2ff0ff", weight: 3, opacity: 0.95, className: "reroute-flow" }} />
         )}
 
         {/* nodes */}
@@ -113,13 +113,13 @@ export default function OpsMap({ graph, vessels, result }) {
           <CircleMarker key={`${v.mmsi}-${v.ts}`} center={[v.lat, v.lon]}
             radius={v.sanctioned ? 5 : 2.5}
             pathOptions={{
-              color: v.sanctioned ? "#f04452" : "#7c8b9a",
-              fillColor: v.sanctioned ? "#f04452" : "#7c8b9a",
+              color: v.sanctioned ? "#ff2e97" : "#5ea6ff",
+              fillColor: v.sanctioned ? "#ff2e97" : "#5ea6ff",
               fillOpacity: v.sanctioned ? 0.95 : 0.6, weight: v.sanctioned ? 2 : 0.5,
             }}>
             <Popup>
               <strong>{v.name || `MMSI ${v.mmsi}`}</strong>
-              {v.sanctioned && <div style={{ color: "#f04452" }}>SANCTIONED · {v.sanction_match} match</div>}
+              {v.sanctioned && <div style={{ color: "#ff2e97" }}>SANCTIONED · {v.sanction_match} match</div>}
             </Popup>
           </CircleMarker>
         ))}
@@ -129,15 +129,15 @@ export default function OpsMap({ graph, vessels, result }) {
 
       <div className="map-title">
         <Crosshair size={14} />
-        <span className="eyebrow">Live theatre · Arabian Sea</span>
+        <span className="eyebrow" title="Live positions of oil ships, ports and routes">Live map · ships &amp; routes</span>
       </div>
 
       <div className="map-legend">
-        <div className="legend-row"><span className="legend-dot" style={{ background: "#f04452" }} /> Chokepoint risk</div>
-        <div className="legend-row"><span className="legend-dot" style={{ background: "#6a9bd8" }} /> Supplier</div>
-        <div className="legend-row"><span className="legend-dot" style={{ background: "#3fb27f" }} /> Refinery</div>
-        <div className="legend-row"><span className="legend-line" style={{ borderColor: "#45c4b0" }} /> Recommended reroute</div>
-        <div className="legend-row"><span className="legend-dot" style={{ background: "#f04452", width: 6, height: 6 }} /> {sanctionedCount} sanctioned vessels tracked</div>
+        <div className="legend-row"><span className="legend-dot" style={{ background: "#ff3b52", color: "#ff3b52" }} /> Chokepoint risk</div>
+        <div className="legend-row"><span className="legend-dot" style={{ background: "#5ea6ff", color: "#5ea6ff" }} /> Supplier</div>
+        <div className="legend-row"><span className="legend-dot" style={{ background: "#22e6a0", color: "#22e6a0" }} /> Refinery</div>
+        <div className="legend-row"><span className="legend-line" style={{ borderColor: "#2ff0ff" }} /> Recommended reroute</div>
+        <div className="legend-row"><span className="legend-dot" style={{ background: "#ff2e97", color: "#ff2e97", width: 6, height: 6 }} /> {sanctionedCount} sanctioned vessels tracked</div>
       </div>
 
       {top && route && (

@@ -18,7 +18,7 @@ export default function ThreatRing({ score, eventCount, corridor, active }) {
   return (
     <section className="card ring-card">
       <div className="card-head" style={{ alignSelf: "stretch" }}>
-        <div className="title"><ShieldAlert size={15} /><span className="eyebrow">Disruption probability</span></div>
+        <div className="title"><ShieldAlert size={15} /><span className="eyebrow" title="How likely this route gets disrupted in the next 30 days">Chance of trouble</span></div>
         <span className="chip mono">{corridor}</span>
       </div>
 
@@ -40,13 +40,14 @@ export default function ThreatRing({ score, eventCount, corridor, active }) {
             const x2 = 95 + 75 * Math.cos(a), y2 = 95 + 75 * Math.sin(a);
             return (
               <line key={i} x1={x1} y1={y1} x2={x2} y2={y2}
-                stroke={on ? color : "#232d3a"} strokeWidth="2.2" strokeLinecap="round"
-                opacity={on ? 1 : 0.7} />
+                stroke={on ? color : "#1c3a4d"} strokeWidth="2.2" strokeLinecap="round"
+                opacity={on ? 1 : 0.7}
+                style={on ? { filter: `drop-shadow(0 0 3px ${color})` } : undefined} />
             );
           })}
 
           {/* track + animated arc */}
-          <circle cx="95" cy="95" r={R} fill="none" stroke="#1b2431" strokeWidth="7" />
+          <circle cx="95" cy="95" r={R} fill="none" stroke="#12303f" strokeWidth="7" />
           <motion.circle
             cx="95" cy="95" r={R} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round"
             strokeDasharray={C}
@@ -62,18 +63,18 @@ export default function ThreatRing({ score, eventCount, corridor, active }) {
             <CountUp value={s * 100} decimals={0} /><span className="pct">%</span>
           </div>
           <div className="ring-lvl" style={{ color }}>{level}</div>
-          <div className="ring-cap">recency · confidence weighted</div>
+          <div className="ring-cap">chance this route gets blocked</div>
         </div>
       </div>
 
       <div className="ring-foot">
         <div className="m">
           <div className="v">{active && eventCount != null ? eventCount : "—"}</div>
-          <div className="k">Events backing</div>
+          <div className="k" title="Recent incidents feeding this score">Warning signs</div>
         </div>
         <div className="m">
-          <div className="v" style={{ color: s >= 0.5 ? color : "var(--text)" }}>{active ? (s >= 0.5 ? "ARMED" : "CLEAR") : "IDLE"}</div>
-          <div className="k">Detector</div>
+          <div className="v" style={{ color: s >= 0.5 ? color : "var(--text)" }}>{active ? (s >= 0.5 ? "ON ALERT" : "ALL CLEAR") : "WAITING"}</div>
+          <div className="k">Status</div>
         </div>
       </div>
     </section>
